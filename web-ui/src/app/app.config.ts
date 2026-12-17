@@ -1,12 +1,12 @@
-import { ApplicationConfig, InjectionToken, provideZoneChangeDetection } from '@angular/core';
+import { ApplicationConfig, provideZoneChangeDetection } from '@angular/core';
+import { provideRouter } from '@angular/router';
 import { provideHttpClient } from '@angular/common/http';
-
-export const GATEWAY_URL = new InjectionToken<string>('GATEWAY_URL');
+import { routes } from './app.routes';
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideZoneChangeDetection({ eventCoalescing: true }),
+    provideRouter(routes),
     provideHttpClient(),
-    { provide: GATEWAY_URL, useValue: 'http://localhost:8085' },
   ],
 };

@@ -1,7 +1,7 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { GatewayApiService, OrderItem } from './services/gateway-api.service';
+import { GatewayService } from './services/gateway-api.service';
 
 @Component({
   selector: 'app-root',
@@ -11,126 +11,114 @@ import { GatewayApiService, OrderItem } from './services/gateway-api.service';
   styleUrl: './app.css',
 })
 export class App implements OnInit {
-  private readonly api = inject(GatewayApiService);
-
-  gatewayStatus = signal<string>('Перевірка...');
-  servicesStatus = signal<any>(null);
-  orders = signal<OrderItem[]>([]);
-  errorMessage = signal<string>('');
-  infoMessage = signal<string>('');
-
-  username = 'sofia_test';
+  username = 'chief_op';
   password = 'Password123';
-  jwtToken = signal<string>('');
+  currentUser: { username: string; role: string } | null = null;
+  errorMsg = '';
+  infoMsg = '';
 
-  newOrder: OrderItem = {
-    title: '',
-    description: '',
-    quantity: 1,
-    price: 0,
-    customerUsername: 'sofia_test',
-  };
+  ports: any[] = [];
+  ships: any[] = [];
+  berths: any[] = [];
+
+  newPort = { name: '', country: 'Ukraine', totalBerths: 10 };
+  newShip = { name: '', imoNumber: '', flag: 'Ukraine', shipType: 'Cargo' };
+  newBerth = { portId: '', shipId: '', berthNumber: 'Причал №1', status: 'moored' };
+
+  constructor(private gateway: GatewayService) {}
 
   ngOnInit(): void {
-    this.checkHealth();
-    this.loadOrders();
+    if (localStorage.getItem('jwt_token')) {
+      this.loadDashboard();
+    }
   }
 
-  checkHealth(): void {
-    this.errorMessage.set('');
-    this.api.getGatewayHealth().subscribe({
+  login(): void {
+    this.errorMsg = '';
+    this.infoMsg = '';
+    this.gateway.login(this.username, this.password).subscribe({
       next: (res) => {
-        this.gatewayStatus.set(`${res.service}: ${res.status}`);
+        localStorage.setItem('jwt_token', res.token);
+        this.currentUser = { username: res.user.username, role: res.user.role };
+        this.infoMsg = `Вхід виконано як ${res.user.username} (${res.user.role})`;
+        this.loadDashboard();
       },
       error: (err) => {
-        this.gatewayStatus.set('Gateway недоступний');
-        this.errorMessage.set(`Помилка зʼєднання з Gateway: ${err.message}`);
+        this.errorMsg = err.error?.message || 'Помилка входу через API Gateway';
       },
-    });
-
-    this.api.getServicesStatus().subscribe({
-      next: (res) => this.servicesStatus.set(res),
-      error: () => this.servicesStatus.set(null),
     });
   }
 
-  signIn(): void {
-    this.errorMessage.set('');
-    this.infoMessage.set('');
-    this.api.login(this.username, this.password).subscribe({
+  logout(): void {
+    localStorage.removeItem('jwt_token');
+    this.currentUser = null;
+    this.ports = [];
+    this.ships = [];
+    this.berths = [];
+  }
+
+  loadDashboard(): void {
+    this.gateway.getMe().subscribe({
+      next: (res) => (this.currentUser = { username: res.user.username, role: res.user.role }),
+      error: () => this.logout(),
+    });
+
+    this.gateway.getPorts().subscribe({
       next: (res) => {
-        if (res?.token) {
-          this.jwtToken.set(res.token);
-          this.infoMessage.set('Авторизацію виконано, JWT-токен збережено.');
-        } else {
-          this.infoMessage.set(`Відповідь auth: ${JSON.stringify(res)}`);
+        this.ports = res.ports || [];
+        if (this.ports.length && !this.newBerth.portId) {
+          this.newBerth.portId = this.ports[0]._id;
         }
       },
-      error: (err) => {
-        this.errorMessage.set(
-          err.error?.message || `Помилка авторизації: ${err.message}`
-        );
-      },
     });
-  }
 
-  loadOrders(): void {
-    this.errorMessage.set('');
-    this.api.getOrders(this.jwtToken()).subscribe({
+    this.gateway.getShips().subscribe({
       next: (res) => {
-        const list = Array.isArray(res) ? res : res?.orders || [];
-        this.orders.set(list);
+        this.ships = res.ships || [];
+        if (this.ships.length && !this.newBerth.shipId) {
+          this.newBerth.shipId = this.ships[0]._id;
+        }
       },
-      error: (err) => {
-        this.errorMessage.set(
-          err.error?.message || `Не вдалося завантажити замовлення: ${err.message}`
-        );
-      },
+    });
+
+    this.gateway.getBerths().subscribe({
+      next: (res) => (this.berths = res.records || []),
     });
   }
 
-  addOrder(): void {
-    if (!this.newOrder.title.trim() || !this.newOrder.customerUsername.trim()) {
-      this.errorMessage.set('Заповніть назву замовлення та username клієнта.');
-      return;
-    }
-
-    this.errorMessage.set('');
-    this.infoMessage.set('');
-
-    this.api.createOrder(this.newOrder, this.jwtToken()).subscribe({
-      next: (res) => {
-        this.infoMessage.set(res?.message || 'Замовлення створено.');
-        this.newOrder = {
-          title: '',
-          description: '',
-          quantity: 1,
-          price: 0,
-          customerUsername: this.username || 'sofia_test',
-        };
-        this.loadOrders();
-      },
-      error: (err) => {
-        this.errorMessage.set(
-          err.error?.message || `Помилка створення замовлення: ${err.message}`
-        );
-      },
-    });
-  }
-
-  changeStatus(order: OrderItem, status: string): void {
-    if (!order._id) return;
-    this.errorMessage.set('');
-    this.api.updateOrderStatus(order._id, status, this.jwtToken()).subscribe({
+  addPort(): void {
+    this.errorMsg = '';
+    this.gateway.createPort(this.newPort).subscribe({
       next: () => {
-        this.infoMessage.set(`Статус замовлення "${order.title}" змінено на "${status}".`);
-        this.loadOrders();
+        this.infoMsg = 'Порт додано';
+        this.newPort = { name: '', country: 'Ukraine', totalBerths: 10 };
+        this.loadDashboard();
       },
-      error: (err) => {
-        this.errorMessage.set(
-          err.error?.message || `Помилка зміни статусу: ${err.message}`
-        );
+      error: (err) => (this.errorMsg = err.error?.message || 'Помилка додавання порту'),
+    });
+  }
+
+  addShip(): void {
+    this.errorMsg = '';
+    this.gateway.createShip(this.newShip).subscribe({
+      next: () => {
+        this.infoMsg = 'Корабель додано';
+        this.newShip = { name: '', imoNumber: '', flag: 'Ukraine', shipType: 'Cargo' };
+        this.loadDashboard();
       },
+      error: (err) => (this.errorMsg = err.error?.message || 'Помилка додавання корабля'),
+    });
+  }
+
+  assignShipToBerth(): void {
+    this.errorMsg = '';
+    const operatorUsername = this.currentUser?.username || this.username;
+    this.gateway.assignBerth({ ...this.newBerth, operatorUsername }).subscribe({
+      next: () => {
+        this.infoMsg = 'Корабель оформлено на причалі';
+        this.loadDashboard();
+      },
+      error: (err) => (this.errorMsg = err.error?.message || 'Помилка оформлення на причалі'),
     });
   }
 }

@@ -1,111 +1,72 @@
-<main class="container">
-  <header class="card">
-    <h1>Microservices Web UI (Angular)</h1>
-    <p class="subtitle">Клієнтський інтерфейс, що звертається до API Gateway по HTTP</p>
-    <div class="row">
-      <span class="badge">{{ gatewayStatus() }}</span>
-      <button type="button" (click)="checkHealth()">Оновити стан Gateway</button>
-    </div>
-    <pre *ngIf="servicesStatus()" class="status-box">{{ servicesStatus() | json }}</pre>
-  </header>
+<div style="max-width: 960px; margin: 24px auto; font-family: sans-serif; padding: 0 16px;">
+  <h1>Оператор причалів порту — Web UI</h1>
 
-  <p *ngIf="infoMessage()" class="alert info">{{ infoMessage() }}</p>
-  <p *ngIf="errorMessage()" class="alert error">{{ errorMessage() }}</p>
+  <div *ngIf="infoMsg" style="padding: 10px; background: #e6f4ea; color: #137333; margin-bottom: 12px;">
+    {{ infoMsg }}
+  </div>
+  <div *ngIf="errorMsg" style="padding: 10px; background: #fce8e6; color: #c5221f; margin-bottom: 12px;">
+    {{ errorMsg }}
+  </div>
 
-  <section class="card">
-    <h2>Авторизація (через /api/auth/login)</h2>
-    <div class="row">
-      <input type="text" [(ngModel)]="username" placeholder="Username" />
-      <input type="password" [(ngModel)]="password" placeholder="Password" />
-      <button type="button" (click)="signIn()">Увійти</button>
-    </div>
-    <p *ngIf="jwtToken()" class="token-note">
-      JWT активний: <code>{{ jwtToken().slice(0, 28) }}...</code>
+  <!-- Вхід у кабінет -->
+  <section *ngIf="!currentUser" style="border: 1px solid #ccc; padding: 16px; border-radius: 8px;">
+    <h2>Вхід оператора у кабінет</h2>
+    <input [(ngModel)]="username" placeholder="Логін" style="margin-right: 8px; padding: 6px;" />
+    <input [(ngModel)]="password" type="password" placeholder="Пароль" style="margin-right: 8px; padding: 6px;" />
+    <button (click)="login()" style="padding: 6px 14px;">Увійти</button>
+  </section>
+
+  <!-- Кабінет оператора -->
+  <div *ngIf="currentUser">
+    <p>
+      Оператор: <strong>{{ currentUser.username }}</strong> | Роль: <strong>{{ currentUser.role }}</strong>
+      <button (click)="logout()" style="margin-left: 12px; padding: 4px 10px;">Вийти</button>
     </p>
-  </section>
 
-  <section class="card">
-    <h2>Нове замовлення (через /api/business/orders)</h2>
-    <form (ngSubmit)="addOrder()" class="grid">
-      <input
-        type="text"
-        [(ngModel)]="newOrder.title"
-        name="title"
-        placeholder="Назва замовлення"
-        required
-      />
-      <input
-        type="text"
-        [(ngModel)]="newOrder.customerUsername"
-        name="customerUsername"
-        placeholder="Username клієнта"
-        required
-      />
-      <input
-        type="number"
-        [(ngModel)]="newOrder.quantity"
-        name="quantity"
-        min="1"
-        placeholder="Кількість"
-      />
-      <input
-        type="number"
-        [(ngModel)]="newOrder.price"
-        name="price"
-        min="0"
-        placeholder="Ціна"
-      />
-      <input
-        type="text"
-        [(ngModel)]="newOrder.description"
-        name="description"
-        placeholder="Опис / примітка"
-        class="span-2"
-      />
-      <button type="submit" class="span-2">Створити замовлення</button>
-    </form>
-  </section>
+    <!-- Оформлення корабля на причалі -->
+    <section style="border: 1px solid #ccc; padding: 16px; border-radius: 8px; margin-bottom: 16px;">
+      <h2>Оформлення корабля на причалі</h2>
+      <select [(ngModel)]="newBerth.portId" style="margin-right: 8px; padding: 6px;">
+        <option *ngFor="let p of ports" [value]="p._id">{{ p.name }}</option>
+      </select>
+      <select [(ngModel)]="newBerth.shipId" style="margin-right: 8px; padding: 6px;">
+        <option *ngFor="let s of ships" [value]="s._id">{{ s.name }} ({{ s.imoNumber }})</option>
+      </select>
+      <input [(ngModel)]="newBerth.berthNumber" placeholder="Причал" style="margin-right: 8px; padding: 6px;" />
+      <select [(ngModel)]="newBerth.status" style="margin-right: 8px; padding: 6px;">
+        <option value="scheduled">scheduled</option>
+        <option value="moored">moored</option>
+        <option value="departed">departed</option>
+      </select>
+      <button (click)="assignShipToBerth()" style="padding: 6px 14px;">Оформити</button>
+    </section>
 
-  <section class="card">
-    <div class="row between">
-      <h2>Список замовлень</h2>
-      <button type="button" (click)="loadOrders()">Оновити список</button>
-    </div>
+    <!-- Порти та кораблі (для admin) -->
+    <section *ngIf="currentUser.role === 'admin'" style="border: 1px solid #ccc; padding: 16px; border-radius: 8px; margin-bottom: 16px;">
+      <h2>Керування портами та кораблями (Admin)</h2>
+      <div style="margin-bottom: 12px;">
+        <input [(ngModel)]="newPort.name" placeholder="Назва порту" style="margin-right: 8px; padding: 6px;" />
+        <input [(ngModel)]="newPort.country" placeholder="Країна" style="margin-right: 8px; padding: 6px;" />
+        <input [(ngModel)]="newPort.totalBerths" type="number" style="width: 80px; margin-right: 8px; padding: 6px;" />
+        <button (click)="addPort()" style="padding: 6px 12px;">Додати порт</button>
+      </div>
+      <div>
+        <input [(ngModel)]="newShip.name" placeholder="Назва корабля" style="margin-right: 8px; padding: 6px;" />
+        <input [(ngModel)]="newShip.imoNumber" placeholder="IMO номер" style="margin-right: 8px; padding: 6px;" />
+        <input [(ngModel)]="newShip.shipType" placeholder="Тип судна" style="margin-right: 8px; padding: 6px;" />
+        <button (click)="addShip()" style="padding: 6px 12px;">Додати корабель</button>
+      </div>
+    </section>
 
-    <p *ngIf="orders().length === 0" class="muted">Замовлень поки немає або сервіси ще не запущено.</p>
-
-    <table *ngIf="orders().length > 0" class="table">
-      <thead>
-        <tr>
-          <th>Назва</th>
-          <th>Клієнт</th>
-          <th>К-сть</th>
-          <th>Ціна</th>
-          <th>Статус</th>
-          <th>Дія</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr *ngFor="let order of orders()">
-          <td>{{ order.title }}</td>
-          <td>{{ order.customerUsername }}</td>
-          <td>{{ order.quantity }}</td>
-          <td>{{ order.price }}</td>
-          <td><strong>{{ order.status }}</strong></td>
-          <td>
-            <select
-              [ngModel]="order.status"
-              (ngModelChange)="changeStatus(order, $event)"
-            >
-              <option value="pending">pending</option>
-              <option value="approved">approved</option>
-              <option value="in_progress">in_progress</option>
-              <option value="completed">completed</option>
-              <option value="cancelled">cancelled</option>
-            </select>
-          </td>
-        </tr>
-      </tbody>
-    </table>
-  </section>
-</main>
+    <!-- Список оформлених суден -->
+    <section style="border: 1px solid #ccc; padding: 16px; border-radius: 8px;">
+      <h2>Судна на причалах ({{ berths.length }})</h2>
+      <ul>
+        <li *ngFor="let b of berths">
+          <strong>{{ b.berthNumber }}</strong> — {{ b.shipId?.name || b.shipId }} у порту
+          {{ b.portId?.name || b.portId }} (статус: <em>{{ b.status }}</em>, оператор: {{ b.operatorUsername }})
+        </li>
+      </ul>
+    </section>
+  </div>
+</div>
