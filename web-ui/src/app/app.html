@@ -1,0 +1,111 @@
+<main class="container">
+  <header class="card">
+    <h1>Microservices Web UI (Angular)</h1>
+    <p class="subtitle">Клієнтський інтерфейс, що звертається до API Gateway по HTTP</p>
+    <div class="row">
+      <span class="badge">{{ gatewayStatus() }}</span>
+      <button type="button" (click)="checkHealth()">Оновити стан Gateway</button>
+    </div>
+    <pre *ngIf="servicesStatus()" class="status-box">{{ servicesStatus() | json }}</pre>
+  </header>
+
+  <p *ngIf="infoMessage()" class="alert info">{{ infoMessage() }}</p>
+  <p *ngIf="errorMessage()" class="alert error">{{ errorMessage() }}</p>
+
+  <section class="card">
+    <h2>Авторизація (через /api/auth/login)</h2>
+    <div class="row">
+      <input type="text" [(ngModel)]="username" placeholder="Username" />
+      <input type="password" [(ngModel)]="password" placeholder="Password" />
+      <button type="button" (click)="signIn()">Увійти</button>
+    </div>
+    <p *ngIf="jwtToken()" class="token-note">
+      JWT активний: <code>{{ jwtToken().slice(0, 28) }}...</code>
+    </p>
+  </section>
+
+  <section class="card">
+    <h2>Нове замовлення (через /api/business/orders)</h2>
+    <form (ngSubmit)="addOrder()" class="grid">
+      <input
+        type="text"
+        [(ngModel)]="newOrder.title"
+        name="title"
+        placeholder="Назва замовлення"
+        required
+      />
+      <input
+        type="text"
+        [(ngModel)]="newOrder.customerUsername"
+        name="customerUsername"
+        placeholder="Username клієнта"
+        required
+      />
+      <input
+        type="number"
+        [(ngModel)]="newOrder.quantity"
+        name="quantity"
+        min="1"
+        placeholder="Кількість"
+      />
+      <input
+        type="number"
+        [(ngModel)]="newOrder.price"
+        name="price"
+        min="0"
+        placeholder="Ціна"
+      />
+      <input
+        type="text"
+        [(ngModel)]="newOrder.description"
+        name="description"
+        placeholder="Опис / примітка"
+        class="span-2"
+      />
+      <button type="submit" class="span-2">Створити замовлення</button>
+    </form>
+  </section>
+
+  <section class="card">
+    <div class="row between">
+      <h2>Список замовлень</h2>
+      <button type="button" (click)="loadOrders()">Оновити список</button>
+    </div>
+
+    <p *ngIf="orders().length === 0" class="muted">Замовлень поки немає або сервіси ще не запущено.</p>
+
+    <table *ngIf="orders().length > 0" class="table">
+      <thead>
+        <tr>
+          <th>Назва</th>
+          <th>Клієнт</th>
+          <th>К-сть</th>
+          <th>Ціна</th>
+          <th>Статус</th>
+          <th>Дія</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let order of orders()">
+          <td>{{ order.title }}</td>
+          <td>{{ order.customerUsername }}</td>
+          <td>{{ order.quantity }}</td>
+          <td>{{ order.price }}</td>
+          <td><strong>{{ order.status }}</strong></td>
+          <td>
+            <select
+              [ngModel]="order.status"
+              (ngModelChange)="changeStatus(order, $event)"
+            >
+              <option value="pending">pending</option>
+              <option value="approved">approved</option>
+              <option value="in_progress">in_progress</option>
+              <option value="completed">completed</option>
+              <option value="cancelled">cancelled</option>
+            </select>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+</main>
